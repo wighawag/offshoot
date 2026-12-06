@@ -181,7 +181,10 @@ export interface OffshootConfig {
 	contentTags?: [string, string];
 	/** Directory names skipped wholesale. */
 	skipDirs?: string[];
-	/** File basenames skipped wholesale. */
+	/**
+	 * Globs of files committed untransformed. A bare name or pattern (no `/`)
+	 * matches at any depth, so `pnpm-lock.yaml` and `*.md` do what they say.
+	 */
 	skipFiles?: string[];
 	/** Globs seeded once at scaffold and never updated afterwards. */
 	skipIfExists?: string[];

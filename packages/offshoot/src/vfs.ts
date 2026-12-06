@@ -40,7 +40,6 @@ export function readTree(
 	options: ReadTreeOptions,
 ): VirtualFile[] {
 	const skipDirs = new Set(options.skipDirs);
-	const skipFiles = new Set(options.skipFiles);
 	const files: VirtualFile[] = [];
 
 	const walk = (dir: string, rel: string, inSkippedTree: boolean): void => {
@@ -69,7 +68,8 @@ export function readTree(
 				content,
 				executable: (st.mode & 0o111) !== 0,
 				binary: looksBinary(childRel, content),
-				skip: inSkippedTree || skipFiles.has(name),
+				// A glob, or a bare name or pattern that matches at any depth.
+				skip: inSkippedTree || matchesAny(childRel, options.skipFiles),
 			});
 		}
 	};

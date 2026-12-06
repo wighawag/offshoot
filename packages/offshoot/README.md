@@ -429,7 +429,7 @@ Defaults, overridable per template:
 - **directories**: `node_modules`, `.git`, `.svelte-kit`, `dist`, `artifacts`, `cache`, `generated`, `deployments`
 - **files**: `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `pnpm-workspace.yaml`
 
-Skipped files are still **committed** to the template branch, just untransformed.
+Skipped files are still **committed** to the template branch, just untransformed. `skipFiles` takes globs, a bare name or pattern matches at any depth and one with a `/` is a path from the template root (as globs, a literal `[`, `{` or a leading `!` needs escaping): `"skipFiles": ["pnpm-lock.yaml", "*.md"]` keeps every Markdown page as the template wrote it (a page that names the template and links to it stays true in the project). Setting `skipFiles` replaces the default list, so repeat the defaults you want to keep.
 
 ## Configuration
 
@@ -473,7 +473,7 @@ A template can itself be built on another: a tree of templates where every node 
 
 | Command | What it does |
 | --- | --- |
-| `offshoot tree check [<check>] [<stem ref>...]` | `omissions` (every listed path is absent, every path dropped from the stem is listed), `divergences` (every modified shared file is listed with a reason, every listed file still differs), `drift` (no shared file is an old version of the stem's, which a merge resolved "ours" leaves behind), `imports` (every relative or `#` import names a file that exists, read with the project's own TypeScript). With no name, every check the config lists; a first argument that is a commit rather than a check is a stem ref. |
+| `offshoot tree check [<check>] [<stem ref>...]` | `omissions` (every listed path is absent, every path dropped from the stem is listed), `divergences` (every modified shared file is listed with a reason, every listed file still differs), `drift` (no shared file is an old version of the stem's, which a merge resolved "ours" leaves behind), `imports` (every relative or `#` import names a file that exists, read with the project's own TypeScript; a query such as `?raw` is no part of the path). With no name, every check the config lists; a first argument that is a commit rather than a check is a stem ref. |
 | `offshoot tree fetch-stems` | Fetch what the checks compare against into a clone that lacks it (CI, a fresh clone): every branch of `origin` with its history, and the parent's branch into `stem/<branch>`. |
 | `offshoot tree apply-omissions` | Re-drop every listed path (the resolution of a modify/delete conflict), after validating the whole list, then run the checks against the merge in progress. |
 
