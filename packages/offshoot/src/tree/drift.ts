@@ -23,6 +23,7 @@ import {
 	type ResolvedTree,
 	type TreeCode,
 	git,
+	gitOrThrow,
 	lines,
 	mergeHead,
 	nodeName,
@@ -35,7 +36,7 @@ import {type TipStem, tipStems} from './stems.js';
 function treeBlobs(root: string, commit: string): Map<string, string> {
 	const blobs = new Map<string, string>();
 	for (const line of lines(
-		git(root, ['ls-tree', '-r', '--full-tree', commit]),
+		gitOrThrow(root, ['ls-tree', '-r', '--full-tree', commit]),
 	)) {
 		const tab = line.indexOf('\t');
 		const [, type, blob] = line.slice(0, tab).split(' ');
@@ -48,7 +49,9 @@ function treeBlobs(root: string, commit: string): Map<string, string> {
 function indexBlobs(root: string): Map<string, string> {
 	const blobs = new Map<string, string>();
 	const conflicted = new Set<string>();
-	for (const line of lines(git(root, ['ls-files', '-s', '--full-name']))) {
+	for (const line of lines(
+		gitOrThrow(root, ['ls-files', '-s', '--full-name']),
+	)) {
 		const tab = line.indexOf('\t');
 		const [, blob, stage] = line.slice(0, tab).split(' ');
 		const path = line.slice(tab + 1);
@@ -79,7 +82,7 @@ function stemHistory(
 	// Chunked, so no argument list the OS refuses.
 	for (let i = 0; i < paths.length; i += 200) {
 		const chunk = paths.slice(i, i + 200);
-		const log = git(root, [
+		const log = gitOrThrow(root, [
 			'log',
 			'--raw',
 			'--no-abbrev',

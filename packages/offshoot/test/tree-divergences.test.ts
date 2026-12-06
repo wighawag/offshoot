@@ -14,6 +14,7 @@ import {
 	commit,
 	fanoutConfig,
 	git,
+	gitTry,
 	scratch,
 	write,
 } from './tree-helpers.js';
@@ -378,5 +379,44 @@ describe('offshoot tree check divergences', () => {
 
 		expect(status, output).toBe(0);
 		expect(output).toContain('2 shared file(s) differ');
+	});
+
+	it('skips a path still in conflict, and reads a rename as a deletion and an addition', async () => {
+		const dir = scratch({'a.ts': 'a\n', 'b.ts': 'b\nsame\nsame\nsame\n'});
+		commit(dir, {'a.ts': 'mine\n', [LIST]: '# nothing\n'}, 'child: its a');
+		git(dir, ['checkout', '-q', 'stem']);
+		commit(dir, {'a.ts': 'theirs\n'}, 'stem: a later');
+		git(dir, ['checkout', '-q', 'child']);
+		expect(gitTry(dir, ['merge', '-q', 'stem'])).not.toBe(0);
+
+		const merging = await divergences(dir);
+		expect(merging.status, merging.output).toBe(0);
+		expect(merging.output).toContain('0 shared file(s) differ');
+		git(dir, ['merge', '--abort']);
+
+		git(dir, ['mv', 'b.ts', 'c.ts']);
+		commit(dir, {'a.ts': 'a\n'}, 'child: b renamed, a back');
+		const renamed = await divergences(dir, ['stem']);
+		// b.ts is gone (an omission, not a divergence) and c.ts is the node's own
+		expect(renamed.status, renamed.output).toBe(0);
+		expect(renamed.output).toContain('0 shared file(s) differ');
+	});
+
+	it('works in a worktree, whose .git is a file, during a merge', async () => {
+		const dir = scratch({'a.ts': 'a\n'});
+		commit(dir, {'a.ts': 'mine\n', [LIST]: 'a.ts  mine\n'}, 'child: a');
+		git(dir, ['checkout', '-q', 'stem']);
+		commit(dir, {'a.ts': 'mine\n'}, 'stem: takes the child version');
+		const wt = `${dir}-wt`;
+		git(dir, ['worktree', 'add', '-q', wt, 'child']);
+		try {
+			git(wt, ['merge', '-q', '--no-commit', '--no-ff', 'stem']);
+			const {status, output} = await divergences(wt);
+			expect(status, output).toBe(1);
+			expect(output).toContain('MERGE_HEAD');
+			expect(output).toContain('do not differ');
+		} finally {
+			git(dir, ['worktree', 'remove', '--force', wt]);
+		}
 	});
 });

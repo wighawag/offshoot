@@ -41,6 +41,11 @@ const HOSTED: Record<string, string> = {
 /** The parent named in the config, as a URL git can fetch. */
 export function stemUrl(stem: string): string {
 	const text = stem.trim();
+	if (text.startsWith('-')) {
+		throw new Error(
+			`fanout.config.json names a stem git would read as an option: ${text}`,
+		);
+	}
 	if (text.includes('://') || text.startsWith('git@')) return text;
 	const colon = text.indexOf(':');
 	if (colon > 0) {
@@ -100,7 +105,7 @@ export function fetchStems(options: {
 	}
 	if (!config) {
 		out.skip(
-			'origin has no `offshoot` branch holding fanout.config.json, so there is no parent to fetch',
+			'no `offshoot` branch (local or origin) holds fanout.config.json, so there is no parent to fetch',
 		);
 		return 0;
 	}

@@ -14,10 +14,12 @@ import {
 	treeApplyOmissions,
 	treeCheck,
 	treeFetchStems,
+	TREE_CHECKS,
 	type TreeCheckName,
 } from './tree/index.js';
 import {createLogger} from './logger.js';
 import {RoundTripError} from './transforms/rename.js';
+import {gitTry} from './git.js';
 
 const USAGE = `offshoot - scaffold from a git template, then merge template improvements later
 
@@ -181,11 +183,19 @@ async function main(): Promise<number> {
 			const verb = cleaned[0];
 			const args = cleaned.slice(1).filter((a) => !a.startsWith('-'));
 			if (verb === 'check') {
-				const [name, ...refs] = args;
+				// A first argument that is not a check's name is a stem ref.
+				const first = args[0];
+				const named =
+					first !== undefined &&
+					((TREE_CHECKS as readonly string[]).includes(first) ||
+						gitTry(
+							['rev-parse', '-q', '--verify', `${first}^{commit}`],
+							process.cwd(),
+						).status !== 0);
 				const result = await treeCheck({
 					cwd: process.cwd(),
-					check: name as TreeCheckName | undefined,
-					refs,
+					check: named ? (args[0] as TreeCheckName) : undefined,
+					refs: named ? args.slice(1) : args,
 					log,
 				});
 				return result.code;

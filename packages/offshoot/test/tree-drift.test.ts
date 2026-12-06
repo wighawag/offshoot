@@ -158,4 +158,25 @@ describe('offshoot tree check drift', () => {
 		expect(status, output).toBe(1);
 		expect(output).toContain('IS this commit');
 	});
+
+	it('skips a path still in conflict, and refuses a stem with no tracked files', async () => {
+		const dir = scratch({'menu.svelte': 'v1\n'});
+		git(dir, ['checkout', '-q', 'stem']);
+		commit(dir, {'menu.svelte': 'v2\n'}, 'stem: menu v2');
+		git(dir, ['checkout', '-q', 'child']);
+		commit(dir, {'menu.svelte': 'mine\n'}, 'child: its menu');
+		expect(gitTry(dir, ['merge', '-q', 'stem'])).not.toBe(0);
+
+		const merging = await drift(dir);
+		expect(merging.status, merging.output).toBe(0);
+		expect(merging.output).not.toContain('menu.svelte');
+		git(dir, ['merge', '--abort']);
+
+		const empty = git(dir, ['hash-object', '-t', 'tree', '/dev/null']);
+		const made = git(dir, ['commit-tree', empty, '-p', 'stem', '-m', 'empty']);
+		git(dir, ['update-ref', 'refs/heads/empty', made]);
+		const refused = await drift(dir, ['empty']);
+		expect(refused.status, refused.output).toBe(1);
+		expect(refused.output).toContain('no tracked files');
+	});
 });

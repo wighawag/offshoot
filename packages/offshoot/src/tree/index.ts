@@ -57,6 +57,26 @@ function runOne(
 		log: Logger;
 	},
 ): TreeCode {
+	try {
+		return dispatch(name, options);
+	} catch (err) {
+		report(options.log).fail(
+			`${name}: ${err instanceof Error ? err.message : String(err)}`,
+		);
+		return 1;
+	}
+}
+
+function dispatch(
+	name: TreeCheckName,
+	options: {
+		root: string;
+		tree: ResolvedTree;
+		refs: string[];
+		env: Record<string, string | undefined>;
+		log: Logger;
+	},
+): TreeCode {
 	switch (name) {
 		case 'omissions':
 			return checkOmissions(options);

@@ -25,6 +25,7 @@ import {
 	type ResolvedTree,
 	type TreeCode,
 	git,
+	gitOrThrow,
 	lines,
 	mergeHead,
 	nodeName,
@@ -96,7 +97,7 @@ export function checkOmissions(options: {
 	for (const note of resolved.notes) out.note(note);
 
 	const head = git(root, ['rev-parse', 'HEAD']);
-	const here = new Set(lines(git(root, ['ls-files'])));
+	const here = new Set(lines(gitOrThrow(root, ['ls-files'])));
 	const covers = (path: string) =>
 		normalised.some((entry) => path === entry || path.startsWith(`${entry}/`));
 
@@ -109,7 +110,9 @@ export function checkOmissions(options: {
 			);
 			return 1;
 		}
-		const inStem = lines(git(root, ['ls-tree', '-r', '--name-only', stem.tip]));
+		const inStem = lines(
+			gitOrThrow(root, ['ls-tree', '-r', '--name-only', stem.tip]),
+		);
 		if (inStem.length === 0) {
 			out.fail(
 				`omissions: ${short(stem.tip)} has no tracked files at all, so every ` +
@@ -127,7 +130,7 @@ export function checkOmissions(options: {
 			return 1;
 		}
 		const atBase = new Set(
-			lines(git(root, ['ls-tree', '-r', '--name-only', base])),
+			lines(gitOrThrow(root, ['ls-tree', '-r', '--name-only', base])),
 		);
 		for (const path of inStem) {
 			if (!here.has(path) && atBase.has(path)) deleted.add(path);

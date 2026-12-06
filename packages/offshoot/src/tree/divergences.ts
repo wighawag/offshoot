@@ -25,6 +25,7 @@ import {
 	type ResolvedTree,
 	divergenceSections,
 	git,
+	gitOrThrow,
 	isAncestor,
 	mergeHead,
 	nulSplit,
@@ -138,14 +139,14 @@ export function checkDivergences(options: {
 	}
 
 	const unmerged = new Set(
-		nulSplit(git(root, ['ls-files', '-u', '-z'])).map((line) =>
+		nulSplit(gitOrThrow(root, ['ls-files', '-u', '-z'])).map((line) =>
 			line.slice(line.indexOf('\t') + 1),
 		),
 	);
 
 	const against = (commit: string) => {
 		const status = nulSplit(
-			git(root, ['diff', '--name-status', '--no-renames', '-z', commit]),
+			gitOrThrow(root, ['diff', '--name-status', '--no-renames', '-z', commit]),
 		);
 		const modified = new Set<string>();
 		const added = new Set<string>();

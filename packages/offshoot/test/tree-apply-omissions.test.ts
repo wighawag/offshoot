@@ -8,7 +8,7 @@
  * anything is removed.
  */
 
-import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, symlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {afterEach, describe, expect, it} from 'vitest';
 import {
@@ -74,7 +74,22 @@ describe('offshoot tree apply-omissions', () => {
 	});
 
 	it('refuses a path that points outside the repo, and one that is absolute', async () => {
-		for (const entry of ['../outside.txt', '/etc/passwd', 'a/../../x', '-rf']) {
+		for (const entry of [
+			'../outside.txt',
+			'/etc/passwd',
+			'a/../../x',
+			'-rf',
+			'./',
+			'./.',
+			'.//',
+			'a//b',
+			'.git',
+			'.git/config',
+			'.GIT/',
+			':x',
+			'a?b',
+			'a[b]',
+		]) {
 			const dir = scratch(`${entry}\n`, ['keep.txt']);
 			const {status, output} = await applyOmissions(dir);
 			expect(status, `${entry} should be refused: ${output}`).toBe(1);
@@ -141,5 +156,39 @@ describe('offshoot tree apply-omissions', () => {
 		expect(existsSync(join(dir, 'a.ts'))).toBe(false);
 		expect(output).toContain('covers all 1 path(s)');
 		expect(output).toContain('Now commit the merge');
+	});
+
+	it('refuses an entry under a symbolic link that leads outside the repo', async () => {
+		const outside = tempBase('offshoot-outside-');
+		writeFileSync(join(outside, 'precious.txt'), 'keep\n');
+		const dir = scratch('link/precious.txt\n', ['keep.txt']);
+		symlinkSync(outside, join(dir, 'link'));
+		git(dir, ['add', 'link']);
+		git(dir, ['commit', '-qm', 'a link out']);
+
+		const {status, output} = await applyOmissions(dir);
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('symbolic link');
+		expect(existsSync(join(outside, 'precious.txt'))).toBe(true);
+	});
+
+	it('fails a merge that drops a stem file nobody listed', async () => {
+		const dir = scratch('# nothing\n', ['a.ts', 'b.ts']);
+		git(dir, ['branch', '-q', '-m', 'stem']);
+		git(dir, ['checkout', '-q', '-b', 'child']);
+		git(dir, ['rm', '-q', 'a.ts']);
+		git(dir, ['commit', '-qm', 'child: drops a, unlisted']);
+		git(dir, ['checkout', '-q', 'stem']);
+		commit(dir, {'a.ts': 'later\n'}, 'stem: a later');
+		git(dir, ['checkout', '-q', 'child']);
+		expect(gitTry(dir, ['merge', '-q', 'stem'])).not.toBe(0);
+		git(dir, ['rm', '-q', 'a.ts']);
+
+		const {status, output} = await applyOmissions(dir);
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('a.ts');
+		expect(output).toContain('before committing the merge');
 	});
 });

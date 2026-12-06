@@ -269,7 +269,9 @@ export function tipStems(options: {
 	const stems: TipStem[] = [
 		{tip: merging, base: merging, how: 'MERGE_HEAD (a merge in progress)'},
 	];
-	if (resolved.kind === 'stems') {
+	if (resolved.kind !== 'stems') {
+		notes.push(`compared against MERGE_HEAD only, since ${resolved.reason}`);
+	} else {
 		for (const stem of resolved.stems) {
 			if (!isAncestor(options.root, stem.base, merging)) stems.push(stem);
 		}

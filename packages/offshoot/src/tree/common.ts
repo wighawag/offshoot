@@ -10,7 +10,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {findConfigFile, loadConfigFile} from '../config.js';
-import {gitTry} from '../git.js';
+import {execFileSync} from 'node:child_process';
 import type {Logger} from '../types.js';
 
 export const TREE_CHECKS = [
@@ -58,13 +58,38 @@ export const FETCH_REMEDY =
 	'  (every branch of origin, and the parent branch this node merges from), ' +
 	'or pass the stem commits';
 
+/** git in the repo; one large history or tree read can be big. */
+function run(
+	root: string,
+	args: string[],
+): {status: number; stdout: string; stderr: string} {
+	try {
+		const stdout = execFileSync('git', args, {
+			cwd: root,
+			encoding: 'utf8',
+			stdio: ['ignore', 'pipe', 'pipe'],
+			maxBuffer: 256 * 1024 * 1024,
+		});
+		return {status: 0, stdout, stderr: ''};
+	} catch (err) {
+		const e = err as {status?: number; stdout?: string; stderr?: string};
+		return {
+			status: typeof e.status === 'number' ? e.status : 1,
+			stdout: e.stdout?.toString() ?? '',
+			stderr: e.stderr?.toString() ?? String(err),
+		};
+	}
+}
+
+/** A git query whose failure means "no": a ref that is not there. */
 export function git(root: string, args: string[]): string | undefined {
-	const done = gitTry(args, root);
+	const done = run(root, args);
 	return done.status === 0 ? done.stdout.trim() : undefined;
 }
 
+/** A git read the check cannot do without: its failure fails the check. */
 export function gitOrThrow(root: string, args: string[]): string {
-	const done = gitTry(args, root);
+	const done = run(root, args);
 	if (done.status !== 0) {
 		throw new Error(
 			`git ${args.join(' ')} failed\n${(done.stderr || done.stdout).trim()}`,
@@ -78,7 +103,7 @@ export function commitOf(root: string, ref: string): string | undefined {
 }
 
 export function isAncestor(root: string, a: string, b: string): boolean {
-	return gitTry(['merge-base', '--is-ancestor', a, b], root).status === 0;
+	return run(root, ['merge-base', '--is-ancestor', a, b]).status === 0;
 }
 
 export function mergeHead(root: string): string | undefined {

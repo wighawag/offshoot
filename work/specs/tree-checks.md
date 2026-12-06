@@ -11,7 +11,7 @@ A tree of templates built with offshoot-fanout (every node a repo or branch that
 
 ## The verbs
 
-- `offshoot tree check [omissions|divergences|drift|imports] [<stem ref>...]`: one check, or with no name every check the config lists, in the config's order.
+- `offshoot tree check [omissions|divergences|drift|imports] [<stem ref>...]`: one check, or with no name every check the config lists, in the config's order (a first argument that is not a check's name but resolves to a commit is a stem ref).
 - `offshoot tree fetch-stems`: fetches what the checks compare against into a clone that lacks it (a CI checkout: one commit of one branch). Every branch of `origin` with its whole history, then the parent's branch into `refs/remotes/stem/<branch>` when the node is fed from another repo (from the `stem` remote if the clone has one, else the config's `stem` over https).
 - `offshoot tree apply-omissions`: removes every path `.offshoot-omissions` lists (the resolution of the modify/delete conflict a cascade meets), after validating the whole list (a literal relative path inside the repo, never a pattern); a bad entry stops it with nothing removed. During a merge it then runs the configured checks against `MERGE_HEAD`.
 
@@ -39,7 +39,7 @@ A `tree` section in `offshoot.config.json` (or any `offshoot.config.*`), the sam
 }
 ```
 
-Optional: `omissions.list` and `divergences.list` (defaults `.offshoot-omissions`, `.offshoot-divergences`), `imports.skipDirs`. offshoot never copies its config into a generated project, so a scaffolded project has no `tree` section and every verb has nothing to do there.
+Every key is optional: `checks` defaults to all four, `imports` to `{"package": "web", "roots": ["src", "test", "e2e"]}`, `omissions.list` and `divergences.list` to `.offshoot-omissions` and `.offshoot-divergences`; `imports.skipDirs` adds directory names never walked. offshoot never copies its config into a generated project, so a scaffolded project has no `tree` section and every verb has nothing to do there.
 
 ## Exit codes
 

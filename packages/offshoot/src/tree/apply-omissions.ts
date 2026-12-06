@@ -18,8 +18,8 @@
  * modification with no reason, or a dangling import is made.
  */
 
-import {existsSync, rmSync} from 'node:fs';
-import {join} from 'node:path';
+import {existsSync, realpathSync, rmSync} from 'node:fs';
+import {dirname, join, sep} from 'node:path';
 import {gitTry} from '../git.js';
 import type {Logger} from '../types.js';
 import {
@@ -34,12 +34,24 @@ import {
 export function refusal(path: string): string | undefined {
 	if (/^[/\-:]/.test(path))
 		return 'an entry is a path relative to the repo root';
-	const parts = path.split('/');
-	if (path === '.' || parts.includes('..')) {
-		return 'an entry cannot point outside the repo';
-	}
 	if (/[*?[]/.test(path)) return 'an entry is a literal path, never a pattern';
+	const parts = path.replace(/\/+$/, '').split('/');
+	if (parts.some((part) => part === '' || part === '.' || part === '..')) {
+		return 'an entry names one path inside the repo, never the repo itself or outside it';
+	}
+	if (parts.some((part) => part.toLowerCase() === '.git')) {
+		return "an entry never names git's own files";
+	}
 	return undefined;
+}
+
+/** Whether the entry's directory, symlinks resolved, is inside the repo. */
+function insideRepo(root: string, path: string): boolean {
+	const realRoot = realpathSync(root);
+	let dir = dirname(join(root, path));
+	while (!existsSync(dir)) dir = dirname(dir);
+	const real = realpathSync(dir);
+	return real === realRoot || real.startsWith(`${realRoot}${sep}`);
 }
 
 export function applyOmissions(options: {
@@ -60,7 +72,11 @@ export function applyOmissions(options: {
 	}
 	const paths = omissionEntries(text);
 	for (const path of paths) {
-		const why = refusal(path);
+		const why =
+			refusal(path) ??
+			(insideRepo(root, path)
+				? undefined
+				: 'it lies under a symbolic link that leads outside the repo');
 		if (why) {
 			out.fail(`${LIST} names \`${path}\`, and ${why}.`);
 			out.detail(

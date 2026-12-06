@@ -69,7 +69,7 @@ describe('offshoot tree check omissions', () => {
 		const dir = scratch({'a.ts': 'a\n'});
 		commit(dir, {[LIST]: 'a.ts  # not ours\n'}, 'child: lists a, keeps it');
 
-		const {status, output} = await omissions(dir, ['stem']);
+		const {status, output} = await omissions(dir);
 
 		expect(status, output).toBe(1);
 		expect(output).toContain('exist again');
@@ -153,5 +153,27 @@ describe('offshoot tree check omissions', () => {
 
 		expect(status, output).toBe(1);
 		expect(output).toContain('IS this commit');
+	});
+
+	it('takes a directory entry with a trailing slash as covering what is under it', async () => {
+		const dir = scratch({'game/x.ts': 'x\n', 'game/y/z.ts': 'z\n'});
+		dropped(dir, ['game'], 'game/  # our own game\n');
+
+		const {status, output} = await omissions(dir, ['stem']);
+
+		expect(status, output).toBe(0);
+		expect(output).toContain('covers all 2 path(s)');
+	});
+
+	it('refuses a stem with no tracked files', async () => {
+		const dir = scratch({'a.ts': 'a\n'});
+		const empty = git(dir, ['hash-object', '-t', 'tree', '/dev/null']);
+		const made = git(dir, ['commit-tree', empty, '-p', 'stem', '-m', 'empty']);
+		git(dir, ['update-ref', 'refs/heads/empty', made]);
+
+		const {status, output} = await omissions(dir, ['empty']);
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('no tracked files');
 	});
 });

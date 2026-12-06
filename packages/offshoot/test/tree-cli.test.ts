@@ -133,4 +133,15 @@ describe('offshoot tree (the command line)', () => {
 		expect(status, output).toBe(1);
 		expect(output).toContain('nope');
 	});
+
+	it('takes a ref with no check name as a stem for every check', () => {
+		const dir = scratch({'a.ts': 'a\n'});
+		commit(dir, {'a.ts': 'mine\n', '.offshoot-divergences': '# none\n'}, 'a');
+
+		const {status, output} = offshoot(dir, ['check', 'stem']);
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('a.ts');
+		expect(output).not.toContain('unknown check');
+	});
 });

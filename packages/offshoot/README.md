@@ -141,7 +141,7 @@ which is why offshoot prefers positional arguments and interactive prompts. Note
 | `offshoot rename <newName>` | Rename the project on both branches (see below). |
 | `offshoot doctor` | Template-author lint, run inside the template repo. |
 | `offshoot eject` | Cut the link permanently: delete the template branch and `.offshoot.json`, and strip the integration. |
-| `offshoot tree <verb>` | For a template that is a node of a template tree: check its omissions and divergences (see below). |
+| `offshoot tree <verb>` | For a template that is a node of a template tree: check its omissions, divergences, stem drift and imports (see below). |
 
 One name per command. There is no `graft` alias.
 
@@ -487,6 +487,8 @@ The stems are the refs given, else `OFFSHOOT_STEM_REFS` (space separated), else 
   }
 }
 ```
+
+Without `checks`, all four run; `imports` reads `web/src`, `web/test` and `web/e2e` unless told otherwise. `omissions.list` and `divergences.list` rename the two list files.
 
 Exit codes: `0` checked and fine (the output says how much was checked), `1` failed, or could not compare inside a node (the message says to run `fetch-stems`), `2` nothing done and why (no `tree` section, the root of the tree, a node with no list of its own). offshoot never copies its config into a generated project, so a project scaffolded from a node has no `tree` section and these commands have nothing to do there.
 
