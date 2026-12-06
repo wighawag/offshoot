@@ -44,6 +44,21 @@ export type {
 } from './features.js';
 
 export {check} from './commands/check.js';
+
+export {
+	treeCheck,
+	treeFetchStems,
+	treeApplyOmissions,
+	findDanglingImports,
+	TREE_CHECKS,
+} from './tree/index.js';
+export type {
+	TreeCheckName,
+	TreeCheckOptions,
+	TreeCheckResult,
+	TreeCode,
+	TreeConfig,
+} from './tree/index.js';
 export type {CheckOptions, CheckResult} from './commands/check.js';
 
 export {rename} from './commands/rename.js';

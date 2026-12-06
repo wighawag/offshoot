@@ -10,6 +10,12 @@ import {check} from './commands/check.js';
 import {rename} from './commands/rename.js';
 import {doctor} from './commands/doctor.js';
 import {eject} from './commands/eject.js';
+import {
+	treeApplyOmissions,
+	treeCheck,
+	treeFetchStems,
+	type TreeCheckName,
+} from './tree/index.js';
 import {createLogger} from './logger.js';
 import {RoundTripError} from './transforms/rename.js';
 
@@ -24,6 +30,17 @@ Usage
   offshoot rename <newName>         rename the project on both branches
   offshoot doctor                   lint a template repository (for template authors)
   offshoot eject                    delete the template branch and .offshoot.json, permanently
+
+Template trees (a template that merges from its own parent, its "stem")
+  offshoot tree check [<check>] [<stem ref>...]
+                                    omissions, divergences, drift, imports: one,
+                                    or every check offshoot.config's tree lists
+  offshoot tree fetch-stems         fetch what the checks compare against (CI,
+                                    a fresh clone)
+  offshoot tree apply-omissions     re-drop what .offshoot-omissions lists, then
+                                    check the merge in progress
+  Exit codes: 0 done, 1 failed, 2 nothing done (no tree section here, ...).
+  Stems: refs given, else OFFSHOOT_STEM_REFS, else the offshoot branch's config.
 
 Template sources
   user/repo            github:user/repo      user/repo#ref
@@ -158,6 +175,32 @@ async function main(): Promise<number> {
 				log,
 			});
 			return 0;
+		}
+
+		case 'tree': {
+			const verb = cleaned[0];
+			const args = cleaned.slice(1).filter((a) => !a.startsWith('-'));
+			if (verb === 'check') {
+				const [name, ...refs] = args;
+				const result = await treeCheck({
+					cwd: process.cwd(),
+					check: name as TreeCheckName | undefined,
+					refs,
+					log,
+				});
+				return result.code;
+			}
+			if (verb === 'fetch-stems') {
+				return (await treeFetchStems({cwd: process.cwd(), log})).code;
+			}
+			if (verb === 'apply-omissions') {
+				return (await treeApplyOmissions({cwd: process.cwd(), log})).code;
+			}
+			console.error(
+				`Unknown tree verb "${verb ?? ''}": check, fetch-stems or apply-omissions.\n`,
+			);
+			console.error(USAGE);
+			return 1;
 		}
 
 		default:
