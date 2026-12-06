@@ -1,3 +1,5 @@
+import type {TreeConfig} from './tree/common.js';
+
 /**
  * Core vocabulary. Everything offshoot does is a function over an in-memory
  * file tree: fetch -> VirtualFile[] -> transforms -> write -> git.
@@ -189,10 +191,20 @@ export interface OffshootConfig {
 	pathInterpolationExclude?: string[];
 	/** What `--eject` strips, beyond offshoot's own traces. */
 	eject?: EjectConfig;
+	/**
+	 * For a template that is a node of a template tree: the checks
+	 * `offshoot tree check` runs and their inputs. Never copied into a
+	 * generated project (no offshoot config is), so a scaffolded project has
+	 * none and the `tree` verbs have nothing to do there.
+	 */
+	tree?: TreeConfig;
 }
 
 export interface ResolvedConfig extends Required<
-	Omit<OffshootConfig, 'sourceName' | 'transforms' | 'prompts' | 'eject'>
+	Omit<
+		OffshootConfig,
+		'sourceName' | 'transforms' | 'prompts' | 'eject' | 'tree'
+	>
 > {
 	sourceName: string;
 	transforms: (TransformSpec | Transform)[];

@@ -1,0 +1,233 @@
+/**
+ * `offshoot tree check imports`: every import in the configured roots names a
+ * file that exists.
+ *
+ * A cascade breaks a node most quietly through a hunk that merges CLEANLY: a
+ * file the stem deleted that the node still imports, or files arriving with
+ * imports of something the node deleted long ago (measured twice in
+ * wighawag's tree, 2026-09-09 and 2026-09-23). Neither is a conflict, and
+ * neither shows in `git status`. This walks the tree with no install beyond
+ * the package's own TypeScript, no sync and no compile, so it runs in the
+ * middle of a merge.
+ *
+ * Imports are read with the compiler's own scanner (`ts.preProcessFile`), not
+ * a regex: tests carry import statements as DATA, which a regex reports. The
+ * TypeScript is the checked package's (offshoot does not depend on it), and
+ * its absence fails the check rather than degrading it. Relative and `#`
+ * specifiers are resolved (`#` through the package's `imports`; an undeclared
+ * one is dangling); bare specifiers are packages, `pnpm install`'s question;
+ * `$app/*` and `./$types` are SvelteKit's, with no file behind them.
+ */
+
+import {createRequire} from 'node:module';
+import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
+import {dirname, join, relative, resolve} from 'node:path';
+import type {Logger} from '../types.js';
+import {type ResolvedTree, type TreeCode, report} from './common.js';
+
+interface Scanner {
+	preProcessFile(
+		text: string,
+		readImportFiles: boolean,
+		detectJavaScriptImports: boolean,
+	): {importedFiles: readonly {fileName: string}[]};
+}
+
+const SOURCE = new Set(['.ts', '.js', '.mjs', '.svelte']);
+
+const SKIP_DIRS = [
+	'node_modules',
+	'.git',
+	'.svelte-kit',
+	'build',
+	'dist',
+	'generated',
+	'test-results',
+	'playwright-report',
+];
+
+/** What a specifier may be spelled as on disk (presence, not precedence). */
+const CANDIDATES = [
+	'',
+	'.ts',
+	'.js',
+	'.svelte',
+	'.svelte.ts',
+	'.json',
+	'.mjs',
+	'/index.ts',
+	'/index.js',
+	'/index.svelte',
+];
+
+function walk(dir: string, skip: Set<string>, found: string[]): string[] {
+	let entries;
+	try {
+		entries = readdirSync(dir, {withFileTypes: true});
+	} catch {
+		// A root this node does not have is not a failure (no `e2e`, say).
+		return found;
+	}
+	for (const entry of entries) {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) {
+			if (!skip.has(entry.name)) walk(path, skip, found);
+			continue;
+		}
+		const dot = entry.name.lastIndexOf('.');
+		if (dot >= 0 && SOURCE.has(entry.name.slice(dot))) found.push(path);
+	}
+	return found;
+}
+
+/** A `.svelte` file's `<script>` blocks; anything else whole. */
+function scriptsIn(file: string, text: string): string[] {
+	if (!file.endsWith('.svelte')) return [text];
+	const blocks: string[] = [];
+	const tag = /<script\b[^>]*>([\s\S]*?)<\/script>/g;
+	let match;
+	while ((match = tag.exec(text)) !== null) blocks.push(match[1]!);
+	return blocks;
+}
+
+function subpathImports(pkgDir: string): {key: string; target: string}[] {
+	let imports: Record<string, unknown> = {};
+	try {
+		const pkg = JSON.parse(
+			readFileSync(join(pkgDir, 'package.json'), 'utf8'),
+		) as {imports?: Record<string, unknown>};
+		imports = pkg.imports ?? {};
+	} catch {
+		// Nothing declared: every `#` specifier is reported.
+	}
+	// Only string targets; a conditional target object is skipped, not guessed.
+	return Object.entries(imports).flatMap(([key, target]) =>
+		typeof target === 'string' ? [{key, target}] : [],
+	);
+}
+
+function targetOf(
+	specifier: string,
+	file: string,
+	pkgDir: string,
+	imports: {key: string; target: string}[],
+): string | undefined {
+	if (specifier.endsWith('$types')) return undefined;
+	if (specifier.startsWith('#')) {
+		for (const {key, target} of imports) {
+			if (key === specifier) return resolve(pkgDir, target);
+			if (key.endsWith('/*') && specifier.startsWith(key.slice(0, -1))) {
+				const rest = specifier.slice(key.length - 1);
+				return resolve(pkgDir, target.replace('*', rest));
+			}
+		}
+		return join(pkgDir, '<undeclared subpath import>', specifier);
+	}
+	if (specifier.startsWith('$')) return undefined;
+	if (specifier.startsWith('.')) return resolve(dirname(file), specifier);
+	return undefined;
+}
+
+function exists(target: string): boolean {
+	for (const suffix of CANDIDATES) {
+		const candidate = target + suffix;
+		if (!existsSync(candidate)) continue;
+		// A directory alone is not a module: a deleted barrel leaves exactly that.
+		if (suffix === '' && statSync(candidate).isDirectory()) continue;
+		return true;
+	}
+	// `./foo.js` meaning `./foo.ts` is ordinary in a TypeScript source tree.
+	if (target.endsWith('.js') && existsSync(`${target.slice(0, -3)}.ts`)) {
+		return true;
+	}
+	return false;
+}
+
+export interface DanglingImport {
+	file: string;
+	specifier: string;
+}
+
+/** Every import under the roots naming a path the repo does not have. */
+export function findDanglingImports(options: {
+	root: string;
+	tree: ResolvedTree;
+	ts: Scanner;
+}): {dangling: DanglingImport[]; files: number} {
+	const {root, tree, ts} = options;
+	const pkgDir = join(root, tree.imports.package);
+	const skip = new Set([...SKIP_DIRS, ...tree.imports.skipDirs]);
+	const imports = subpathImports(pkgDir);
+	const dangling: DanglingImport[] = [];
+	let files = 0;
+	for (const rootDir of tree.imports.roots) {
+		for (const file of walk(join(pkgDir, rootDir), skip, []).sort()) {
+			files++;
+			const text = readFileSync(file, 'utf8');
+			for (const script of scriptsIn(file, text)) {
+				const found = ts.preProcessFile(script, true, true);
+				for (const {fileName: specifier} of found.importedFiles) {
+					const target = targetOf(specifier, file, pkgDir, imports);
+					if (target === undefined || exists(target)) continue;
+					dangling.push({file: relative(root, file), specifier});
+				}
+			}
+		}
+	}
+	return {dangling, files};
+}
+
+export function checkImports(options: {
+	root: string;
+	tree: ResolvedTree;
+	log: Logger;
+}): TreeCode {
+	const {root, tree} = options;
+	const out = report(options.log);
+	const pkg = tree.imports.package;
+
+	let ts: Scanner;
+	try {
+		ts = createRequire(join(root, pkg, 'package.json'))(
+			'typescript',
+		) as Scanner;
+	} catch {
+		out.fail(
+			`imports: no typescript resolvable from ${pkg}/ (install the project's ` +
+				`dependencies first). It reads imports with the compiler's scanner ` +
+				`rather than a regex, deliberately, and does not guess without it.`,
+		);
+		return 1;
+	}
+
+	const {dangling, files} = findDanglingImports({root, tree, ts});
+	const where = tree.imports.roots.map((r) => `${pkg}/${r}`).join(', ');
+	if (files === 0) {
+		// Guards the guard: a renamed root would make the check vacuous forever.
+		out.fail(
+			`imports: no file to read under ${where}, so the check would pass while ` +
+				`checking nothing: fix the tree section's imports`,
+		);
+		return 1;
+	}
+	if (dangling.length === 0) {
+		out.pass(
+			`imports: every import in ${files} file(s) under ${where} names a path that exists`,
+		);
+		return 0;
+	}
+	out.fail(
+		`imports: ${dangling.length} import${dangling.length === 1 ? '' : 's'} ` +
+			`name a path this node does not have:`,
+	);
+	for (const {file, specifier} of dangling) {
+		out.detail(`    ${file}\n        ${specifier}`);
+	}
+	out.detail(
+		`  After a cascade this is one defect from two sides: the merge DELETED\n` +
+			`  something this node still imports, or a file ARRIVED importing\n` +
+			`  something this node deleted long ago (a directory it replaced, most\n` +
+			`  often). Neither shows up as a conflict.`,
+	);
+	return 1;
+}

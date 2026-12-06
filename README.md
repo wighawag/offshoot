@@ -141,6 +141,7 @@ which is why offshoot prefers positional arguments and interactive prompts. Note
 | `offshoot rename <newName>` | Rename the project on both branches (see below). |
 | `offshoot doctor` | Template-author lint, run inside the template repo. |
 | `offshoot eject` | Cut the link permanently: delete the template branch and `.offshoot.json`, and strip the integration. |
+| `offshoot tree <verb>` | For a template that is a node of a template tree: check its omissions, divergences, stem drift and imports (see below). |
 
 One name per command. There is no `graft` alias.
 
@@ -462,6 +463,34 @@ export default defineConfig({
 ```
 
 The config is read **from the fetched ref on every operation**, so authors can evolve it and existing projects pick up the new version on their next update.
+
+## Template trees: `offshoot tree`
+
+A template can itself be built on another: a tree of templates where every node (a repo, or a branch of one) merges from its parent, its `stem`, as [`offshoot-fanout`](https://github.com/wighawag/offshoot/tree/main/packages/offshoot-fanout) cascades them. Such a node keeps two lists at its root, and `offshoot tree` checks them:
+
+- `.offshoot-omissions`: the stem's files this node does not carry, one path per line (`#` starts a comment; a directory covers what is under it).
+- `.offshoot-divergences`: the stem's files this node modifies, each as `<path>  <reason>`; a line `[<branch>]` starts the section of a branch built on another branch of the same repo, and only the last section is the node's own.
+
+| Command | What it does |
+| --- | --- |
+| `offshoot tree check [<check>] [<stem ref>...]` | `omissions` (every listed path is absent, every path dropped from the stem is listed), `divergences` (every modified shared file is listed with a reason, every listed file still differs), `drift` (no shared file is an old version of the stem's, which a merge resolved "ours" leaves behind), `imports` (every relative or `#` import names a file that exists, read with the project's own TypeScript). With no name, every check the config lists; a first argument that is a commit rather than a check is a stem ref. |
+| `offshoot tree fetch-stems` | Fetch what the checks compare against into a clone that lacks it (CI, a fresh clone): every branch of `origin` with its history, and the parent's branch into `stem/<branch>`. |
+| `offshoot tree apply-omissions` | Re-drop every listed path (the resolution of a modify/delete conflict), after validating the whole list, then run the checks against the merge in progress. |
+
+The stems are the refs given, else `OFFSHOOT_STEM_REFS` (space separated), else the node's stems in `fanout.config.json` on the `offshoot` branch; during a merge `MERGE_HEAD` stands in for the stem being merged. The checks run on the node's `tree` section, the same at every node so it cascades without conflict:
+
+```json
+{
+  "tree": {
+    "checks": ["omissions", "divergences", "drift", "imports"],
+    "imports": {"package": "web", "roots": ["src", "test", "e2e"]}
+  }
+}
+```
+
+Without `checks`, all four run; `imports` reads `web/src`, `web/test` and `web/e2e` unless told otherwise. `omissions.list` and `divergences.list` rename the two list files.
+
+Exit codes: `0` checked and fine (the output says how much was checked), `1` failed, or could not compare inside a node (the message says to run `fetch-stems`), `2` nothing done and why (no `tree` section, the root of the tree, a node with no list of its own). offshoot never copies its config into a generated project, so a project scaffolded from a node has no `tree` section and these commands have nothing to do there.
 
 ## State file
 

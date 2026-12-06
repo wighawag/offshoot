@@ -1,0 +1,130 @@
+/**
+ * `offshoot tree check imports`: every import under the configured roots names
+ * a file that exists. Ported from template-commit-reveal's
+ * `scripts/dangling-imports.mjs` and its test: two cascades out of that
+ * template broke a game through hunks that merged CLEANLY (a deleted component
+ * still imported; files arriving with imports of a directory the game had
+ * replaced), which no conflict and no `git status` shows.
+ */
+
+import {symlinkSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {afterEach, describe, expect, it} from 'vitest';
+import {
+	check,
+	cleanupTreeDirs,
+	commit,
+	git,
+	tempBase,
+	treeConfig,
+	write,
+} from './tree-helpers.js';
+
+afterEach(cleanupTreeDirs);
+
+const TYPESCRIPT = resolve(
+	fileURLToPath(new URL('.', import.meta.url)),
+	'..',
+	'node_modules',
+	'typescript',
+);
+
+const IMPORTS = {imports: {package: 'web', roots: ['src', 'test', 'e2e']}};
+
+/** A node with a `web` package whose own TypeScript the check uses. */
+function node(files: Record<string, string>, withTypescript = true): string {
+	const dir = tempBase('offshoot-imports-');
+	git(dir, ['init', '-q', '.']);
+	commit(
+		dir,
+		{
+			'offshoot.config.json': treeConfig(['imports'], IMPORTS),
+			'web/package.json': JSON.stringify({
+				imports: {'#lib': './src/lib/index.js', '#lib/*': './src/lib/*'},
+			}),
+			'.gitignore': 'node_modules\n',
+			...files,
+		},
+		'init',
+	);
+	if (withTypescript) {
+		write(dir, {'web/node_modules/.keep': ''});
+		symlinkSync(TYPESCRIPT, join(dir, 'web/node_modules/typescript'));
+	}
+	return dir;
+}
+
+describe('offshoot tree check imports', () => {
+	it('reports both shapes of the cascade defect, and only them', async () => {
+		const dir = node({
+			'web/src/lib/thing/here.ts': 'export const a = 1;\n',
+			'web/src/lib/index.ts': 'export const lib = 1;\n',
+			'web/src/arrived.ts':
+				"import {x} from '#lib/a-game-this-repo-replaced/commit-reveal';\nexport const b = x;\n",
+			'web/src/stranded.ts':
+				"import {a} from './lib/thing/here';\nimport {lib} from '#lib';\n" +
+				"export const load = () => import('#lib/game/render/pixi/PixiCanvas.svelte');\n" +
+				'export const c = a + lib;\n',
+			'web/src/Comp.svelte':
+				"<script lang=\"ts\">\n\timport {a} from './lib/thing/here.js';\n\timport Gone from './Gone.svelte';\n</script>\n<p>{a}</p>\n",
+			'web/test/fixture.test.ts':
+				"// data, not an import: from './nowhere'\nconst s = \"import x from './nowhere'\";\nexport {s};\n",
+			'web/src/routes/+page.ts':
+				"import type {PageLoad} from './$types';\nimport {page} from '$app/state';\nimport {z} from 'some-package';\nexport const load: PageLoad = () => ({page, z});\n",
+		});
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('#lib/a-game-this-repo-replaced/commit-reveal');
+		expect(output).toContain('#lib/game/render/pixi/PixiCanvas.svelte');
+		expect(output).toContain('./Gone.svelte');
+		expect(output).toContain('3 imports');
+		expect(output).not.toContain('nowhere');
+		expect(output).not.toContain('$types');
+		expect(output).not.toContain('some-package');
+	});
+
+	it('passes a tree whose imports all resolve, saying how many files it read', async () => {
+		const dir = node({
+			'web/src/lib/index.ts': "export * from './util.js';\n",
+			'web/src/lib/util.ts': 'export const u = 1;\n',
+			'web/test/u.test.ts': "import {u} from '#lib';\nexport {u};\n",
+		});
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(0);
+		expect(output).toContain('3 file(s)');
+	});
+
+	it('reports an undeclared `#` import', async () => {
+		const dir = node({
+			'web/src/a.ts': "import {x} from '#ui/button';\nexport {x};\n",
+		});
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('#ui/button');
+	});
+
+	it("fails when the package's TypeScript cannot be found, rather than guessing", async () => {
+		const dir = node({'web/src/a.ts': 'export const a = 1;\n'}, false);
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('typescript');
+	});
+
+	it('fails when no root exists, since it would read nothing', async () => {
+		const dir = node({'web/lib/a.ts': 'export const a = 1;\n'});
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('no file');
+	});
+});
