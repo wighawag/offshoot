@@ -142,6 +142,6 @@ describe('offshoot tree (the command line)', () => {
 
 		expect(status, output).toBe(1);
 		expect(output).toContain('a.ts');
-		expect(output).not.toContain('unknown check');
+		expect(output).not.toContain('neither a check');
 	});
 });

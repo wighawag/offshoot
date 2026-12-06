@@ -99,7 +99,7 @@ export function fetchStems(options: {
 		config = readFanoutConfig(root);
 	} catch (err) {
 		out.fail(
-			`fanout.config.json on origin/offshoot is not JSON: ${String(err)}`,
+			`fanout.config.json on the offshoot branch is not JSON: ${String(err)}`,
 		);
 		return 1;
 	}

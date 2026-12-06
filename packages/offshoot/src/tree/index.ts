@@ -15,6 +15,7 @@ import {
 	TREE_CHECKS,
 	type TreeCheckName,
 	type TreeCode,
+	FETCH_REMEDY,
 	loadTree,
 	report,
 } from './common.js';
@@ -123,7 +124,9 @@ export async function treeCheck(
 		!(TREE_CHECKS as readonly string[]).includes(options.check)
 	) {
 		out.fail(
-			`unknown check \`${options.check}\` (offshoot knows ${TREE_CHECKS.join(', ')})`,
+			`\`${options.check}\` is neither a check (offshoot knows ` +
+				`${TREE_CHECKS.join(', ')}) nor a commit here; if it is a stem ref, ` +
+				FETCH_REMEDY,
 		);
 		return {code: 1, results: []};
 	}

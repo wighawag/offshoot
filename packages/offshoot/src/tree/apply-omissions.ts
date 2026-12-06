@@ -70,7 +70,8 @@ export function applyOmissions(options: {
 		out.fail(`no ${LIST} at ${join(root, LIST)}`);
 		return 1;
 	}
-	const paths = omissionEntries(text);
+	// No trailing slash: `rmSync` on `link/` would follow a symbolic link.
+	const paths = omissionEntries(text).map((path) => path.replace(/\/+$/, ''));
 	for (const path of paths) {
 		const why =
 			refusal(path) ??

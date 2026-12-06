@@ -173,6 +173,21 @@ describe('offshoot tree apply-omissions', () => {
 		expect(existsSync(join(outside, 'precious.txt'))).toBe(true);
 	});
 
+	it('removes a listed symbolic link itself, never what it leads to, even written as a directory', async () => {
+		const outside = tempBase('offshoot-outside-');
+		writeFileSync(join(outside, 'precious.txt'), 'keep\n');
+		const dir = scratch('link/\n', ['keep.txt']);
+		symlinkSync(outside, join(dir, 'link'));
+		git(dir, ['add', 'link']);
+		git(dir, ['commit', '-qm', 'a link out']);
+
+		const {status, output} = await applyOmissions(dir);
+
+		expect(status, output).toBe(0);
+		expect(existsSync(join(dir, 'link'))).toBe(false);
+		expect(existsSync(join(outside, 'precious.txt'))).toBe(true);
+	});
+
 	it('fails a merge that drops a stem file nobody listed', async () => {
 		const dir = scratch('# nothing\n', ['a.ts', 'b.ts']);
 		git(dir, ['branch', '-q', '-m', 'stem']);
