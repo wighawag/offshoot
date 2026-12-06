@@ -192,15 +192,22 @@ export default defineConfig({
 			'README.md': '# demo-template\n',
 			'docs/guide.md': 'see demo-template\n',
 			'keep.txt': 'demo-template\n',
+			'sub/keep.txt': 'demo-template\n',
+			'only-here.txt': 'demo-template\n',
+			'docs/only-here.txt': 'demo-template\n',
 			'src/name.ts': 'export const name = "demo-template";\n',
 			'offshoot.config.json': JSON.stringify({
-				skipFiles: ['*.md', 'keep.txt'],
+				skipFiles: ['*.md', 'keep.txt', 'docs/only-here.txt'],
 			}),
 		});
 		const project = await scaffoldFrom(template.dir);
 		expect(readFile(project.dir, 'README.md')).toBe('# demo-template\n');
 		expect(readFile(project.dir, 'docs/guide.md')).toBe('see demo-template\n');
 		expect(readFile(project.dir, 'keep.txt')).toBe('demo-template\n');
+		expect(readFile(project.dir, 'sub/keep.txt')).toBe('demo-template\n');
+		// An entry with a `/` is a path from the template root.
+		expect(readFile(project.dir, 'docs/only-here.txt')).toBe('demo-template\n');
+		expect(readFile(project.dir, 'only-here.txt')).toBe('my-app\n');
 		expect(readFile(project.dir, 'src/name.ts')).toBe(
 			'export const name = "my-app";\n',
 		);

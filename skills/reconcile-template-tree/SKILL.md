@@ -187,7 +187,7 @@ The checks are verbs of `offshoot` (a devDependency of the tree, configured by t
     pnpm exec offshoot tree apply-omissions    # in a merge: drop every listed path again, then run the checks against MERGE_HEAD
     pnpm exec offshoot tree check              # omissions, divergences, drift, imports (or name one)
 
-Run `apply-omissions` after resolving a merge and before committing it: a modify/delete conflict on an omitted file is resolved by it, a hunk that merged cleanly but imports a path the node deleted is caught by `imports`, and a conflict resolved "ours" on a file the node never changed is caught by `drift`. On preview branches whose stems are not yet where `fanout.config.json` says, pass the stems' heads in `OFFSHOOT_STEM_REFS` (space separated). Exit `2` means nothing was checked (the root, a node with no list of its own, no `tree` section), never a pass.
+Run `apply-omissions` after resolving a merge and before committing it: a modify/delete conflict on an omitted file is resolved by it, a hunk that merged cleanly but imports a path the node deleted is caught by `imports`, and a conflict resolved "ours" on a file the node never changed is caught by `drift`. On preview branches whose stems are not yet where `fanout.config.json` says, pass the stems' heads in `OFFSHOOT_STEM_REFS` (space separated). A check with nothing to compare (the root, a node with no list of its own) says so and does not count as a pass; `tree check` exits `2` only when no check ran (no `tree` section, or nothing to compare anywhere).
 
 ## 6. Verify, because a clean merge proves nothing
 

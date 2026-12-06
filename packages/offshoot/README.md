@@ -429,7 +429,7 @@ Defaults, overridable per template:
 - **directories**: `node_modules`, `.git`, `.svelte-kit`, `dist`, `artifacts`, `cache`, `generated`, `deployments`
 - **files**: `pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `pnpm-workspace.yaml`
 
-Skipped files are still **committed** to the template branch, just untransformed. `skipFiles` takes globs, and a bare name or pattern matches at any depth: `"skipFiles": ["pnpm-lock.yaml", "*.md"]` keeps every Markdown page as the template wrote it (a page that names the template and links to it stays true in the project). Setting `skipFiles` replaces the default list, so repeat the defaults you want to keep.
+Skipped files are still **committed** to the template branch, just untransformed. `skipFiles` takes globs, a bare name or pattern matches at any depth and one with a `/` is a path from the template root (as globs, a literal `[`, `{` or a leading `!` needs escaping): `"skipFiles": ["pnpm-lock.yaml", "*.md"]` keeps every Markdown page as the template wrote it (a page that names the template and links to it stays true in the project). Setting `skipFiles` replaces the default list, so repeat the defaults you want to keep.
 
 ## Configuration
 
