@@ -1,5 +1,12 @@
 # create-offshoot
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [814b1c3]
+  - offshoot@0.4.0
+
 ## 0.1.2
 
 ### Patch Changes
