@@ -112,6 +112,10 @@ function targetOf(
 	pkgDir: string,
 	imports: {key: string; target: string}[],
 ): string | undefined {
+	// A bundler's query (Vite's `?raw`, `?url`, `?enhanced`) is no part of
+	// the path.
+	const query = specifier.indexOf('?');
+	if (query >= 0) specifier = specifier.slice(0, query);
 	if (specifier.endsWith('$types')) return undefined;
 	if (specifier.startsWith('#')) {
 		for (const {key, target} of imports) {

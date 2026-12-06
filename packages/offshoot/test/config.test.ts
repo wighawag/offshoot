@@ -186,6 +186,27 @@ export default defineConfig({
 		);
 	});
 
+	it('takes globs in skipFiles, a bare name or pattern matching at any depth', async () => {
+		const template = createTemplateRepo({
+			'package.json': '{"name": "demo-template"}\n',
+			'README.md': '# demo-template\n',
+			'docs/guide.md': 'see demo-template\n',
+			'keep.txt': 'demo-template\n',
+			'src/name.ts': 'export const name = "demo-template";\n',
+			'offshoot.config.json': JSON.stringify({
+				skipFiles: ['*.md', 'keep.txt'],
+			}),
+		});
+		const project = await scaffoldFrom(template.dir);
+		expect(readFile(project.dir, 'README.md')).toBe('# demo-template\n');
+		expect(readFile(project.dir, 'docs/guide.md')).toBe('see demo-template\n');
+		expect(readFile(project.dir, 'keep.txt')).toBe('demo-template\n');
+		expect(readFile(project.dir, 'src/name.ts')).toBe(
+			'export const name = "my-app";\n',
+		);
+		expect(readFile(project.dir, 'package.json')).toContain('my-app');
+	});
+
 	it('seeds skipIfExists files once and never updates them', async () => {
 		const template = createTemplateRepo({
 			'offshoot.config.json': JSON.stringify({

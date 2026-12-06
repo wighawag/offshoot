@@ -99,6 +99,28 @@ describe('offshoot tree check imports', () => {
 		expect(output).toContain('3 file(s)');
 	});
 
+	it('reads a Vite query as no part of the path', async () => {
+		const dir = node({
+			'web/src/lib/index.ts': 'export const lib = 1;\n',
+			'web/src/lib/assets/press.md': '# press\n',
+			'web/src/lib/assets/logo.png': 'png',
+			'web/src/page.ts':
+				"import press from '#lib/assets/press.md?raw';\n" +
+				"import logo from './lib/assets/logo.png?url';\n" +
+				"import big from '#lib/assets/logo.png?enhanced&w=200';\n" +
+				"import gone from './lib/assets/gone.png?url';\n" +
+				'export const all = [press, logo, big, gone];\n',
+		});
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('./lib/assets/gone.png?url');
+		expect(output).toContain('1 import ');
+		expect(output).not.toContain('press.md');
+		expect(output).not.toContain('logo.png');
+	});
+
 	it('reports an undeclared `#` import', async () => {
 		const dir = node({
 			'web/src/a.ts': "import {x} from '#ui/button';\nexport {x};\n",

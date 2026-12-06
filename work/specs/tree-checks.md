@@ -20,7 +20,7 @@ The checks:
 - **omissions**: every listed path is absent (offline), and every path the node dropped from a stem (present in the stem, absent here, present at the merge base) is listed; a directory entry covers what is under it.
 - **divergences**: every shared file the working tree modifies (differs from every stem that has it, against the stem commit last merged) is listed with a reason in the list's last `[branch]` section, and every listed file still differs. A list equal to a stem's byte for byte is the stem's, carried by cascade: nothing is checked.
 - **drift**: no shared file is an OLD version of a stem's (a blob that stem's history held at that path, other than the version the last merge brought), which is what a merge resolved "ours" leaves behind.
-- **imports**: every relative or `#` import under the configured roots names a file that exists, read with the checked package's own TypeScript scanner (`ts.preProcessFile`; offshoot does not depend on TypeScript), `#` specifiers resolved through that package's `imports`.
+- **imports**: every relative or `#` import under the configured roots names a file that exists, read with the checked package's own TypeScript scanner (`ts.preProcessFile`; offshoot does not depend on TypeScript), `#` specifiers resolved through that package's `imports`, a bundler's query (Vite's `?raw`, `?url`) read as no part of the path.
 
 ## The stems
 
