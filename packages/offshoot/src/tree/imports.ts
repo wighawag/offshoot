@@ -18,8 +18,8 @@
  * one is dangling); bare specifiers are packages, `pnpm install`'s question;
  * `$app/*` and `./$types` are SvelteKit's, with no file behind them. A missing
  * target that git ignores (as written, or in any spelling it may have on disk
- * when the specifier names no file kind) is a
- * build step's output, absent until that step runs, not a dangling import.
+ * when the specifier names no file kind) is a build step's output, absent
+ * until that step runs, not a dangling import.
  */
 
 import {execFileSync} from 'node:child_process';
