@@ -17,14 +17,23 @@
  * specifiers are resolved (`#` through the package's `imports`; an undeclared
  * one is dangling); bare specifiers are packages, `pnpm install`'s question;
  * `$app/*` and `./$types` are SvelteKit's, with no file behind them. A missing
- * target that git ignores (in any of the spellings it may have on disk) is a
+ * target that git ignores (as written, or in any spelling it may have on disk
+ * when the specifier names no file kind) is a
  * build step's output, absent until that step runs, not a dangling import.
  */
 
 import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
-import {dirname, isAbsolute, join, relative, resolve} from 'node:path';
+import {
+	dirname,
+	extname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+	sep,
+} from 'node:path';
 import type {Logger} from '../types.js';
 import {type ResolvedTree, type TreeCode, report} from './common.js';
 
@@ -37,6 +46,12 @@ interface Scanner {
 }
 
 const SOURCE = new Set(['.ts', '.js', '.mjs', '.svelte']);
+
+/** The path segment of a `#` specifier the package does not declare. */
+const UNDECLARED = '<undeclared subpath import>';
+
+/** Extensions that make a specifier name one file: only it is asked of git. */
+const NAMED = new Set([...SOURCE, '.json']);
 
 const SKIP_DIRS = [
 	'node_modules',
@@ -128,7 +143,7 @@ function targetOf(
 				return resolve(pkgDir, target.replace('*', rest));
 			}
 		}
-		return join(pkgDir, '<undeclared subpath import>', specifier);
+		return join(pkgDir, UNDECLARED, specifier);
 	}
 	if (specifier.startsWith('$')) return undefined;
 	if (specifier.startsWith('.')) return resolve(dirname(file), specifier);
@@ -158,7 +173,10 @@ function ignoredByGit(root: string, paths: string[]): Set<string> {
 	// git refuses a path outside the repository, and stops there.
 	const inside = paths
 		.map((p) => relative(root, p))
-		.filter((p) => p !== '' && !p.startsWith('..') && !isAbsolute(p));
+		.filter(
+			(p) =>
+				p !== '' && p !== '..' && !p.startsWith(`..${sep}`) && !isAbsolute(p),
+		);
 	if (inside.length === 0) return new Set();
 	let stdout = '';
 	try {
@@ -214,7 +232,15 @@ export function findDanglingImports(options: {
 			}
 		}
 	}
-	const spellings = (target: string) => CANDIDATES.map((c) => target + c);
+	// A target naming a file kind is asked as written; one without (`./foo`,
+	// `./made.gen`) in every spelling it may have on disk. An undeclared `#`
+	// specifier is never build output.
+	const spellings = (target: string) =>
+		target.includes(UNDECLARED)
+			? []
+			: NAMED.has(extname(target))
+				? [target]
+				: CANDIDATES.map((c) => target + c);
 	const ignored = ignoredByGit(root, [
 		...new Set(missing.flatMap(({target}) => spellings(target))),
 	]);

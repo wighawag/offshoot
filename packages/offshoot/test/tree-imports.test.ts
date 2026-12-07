@@ -7,7 +7,7 @@
  * replaced), which no conflict and no `git status` shows.
  */
 
-import {symlinkSync} from 'node:fs';
+import {rmSync, symlinkSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {afterEach, describe, expect, it} from 'vitest';
@@ -141,6 +141,28 @@ describe('offshoot tree check imports', () => {
 		expect(output).toContain('1 import ');
 		expect(output).not.toContain('declarations.json');
 		expect(output).not.toContain('made.gen');
+	});
+
+	it('asks git about a named file as written, and reports a force-added file deleted from disk', async () => {
+		const dir = node({
+			'web/.gitignore': '*.js\nsrc/lib/out/\n',
+			'web/src/lib/index.ts': 'export const lib = 1;\n',
+			'web/src/page.ts':
+				"import {a} from './gone.ts';\n" +
+				"import {b} from './lib/out/kept.ts';\n" +
+				'export const all = [a, b];\n',
+		});
+		write(dir, {'web/src/lib/out/kept.ts': 'export const b = 1;\n'});
+		git(dir, ['add', '-f', 'web/src/lib/out/kept.ts']);
+		git(dir, ['commit', '-q', '-m', 'kept']);
+		rmSync(join(dir, 'web/src/lib/out/kept.ts'));
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('./gone.ts');
+		expect(output).toContain('./lib/out/kept.ts');
+		expect(output).toContain('2 imports ');
 	});
 
 	it('reports an undeclared `#` import', async () => {
