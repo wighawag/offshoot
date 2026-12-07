@@ -121,6 +121,28 @@ describe('offshoot tree check imports', () => {
 		expect(output).not.toContain('logo.png');
 	});
 
+	it('reads a missing file git ignores as generated output, not a dangling import', async () => {
+		// A file a build step writes (rocketh-playground's editor declarations):
+		// absent whenever the tests run before a build, and never committed.
+		const dir = node({
+			'web/.gitignore': 'src/lib/out/\n*.gen.ts\n',
+			'web/src/lib/index.ts': 'export const lib = 1;\n',
+			'web/src/worker.ts':
+				"import url from './lib/out/declarations.json?url';\n" +
+				"import {g} from './made.gen';\n" +
+				"import gone from './lib/kept/gone.json?url';\n" +
+				'export const all = [url, g, gone];\n',
+		});
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('./lib/kept/gone.json?url');
+		expect(output).toContain('1 import ');
+		expect(output).not.toContain('declarations.json');
+		expect(output).not.toContain('made.gen');
+	});
+
 	it('reports an undeclared `#` import', async () => {
 		const dir = node({
 			'web/src/a.ts': "import {x} from '#ui/button';\nexport {x};\n",

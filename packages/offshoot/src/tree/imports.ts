@@ -16,12 +16,15 @@
  * its absence fails the check rather than degrading it. Relative and `#`
  * specifiers are resolved (`#` through the package's `imports`; an undeclared
  * one is dangling); bare specifiers are packages, `pnpm install`'s question;
- * `$app/*` and `./$types` are SvelteKit's, with no file behind them.
+ * `$app/*` and `./$types` are SvelteKit's, with no file behind them. A missing
+ * target that git ignores (in any of the spellings it may have on disk) is a
+ * build step's output, absent until that step runs, not a dangling import.
  */
 
+import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
-import {dirname, join, relative, resolve} from 'node:path';
+import {dirname, isAbsolute, join, relative, resolve} from 'node:path';
 import type {Logger} from '../types.js';
 import {type ResolvedTree, type TreeCode, report} from './common.js';
 
@@ -147,6 +150,39 @@ function exists(target: string): boolean {
 	return false;
 }
 
+/**
+ * The paths among `paths` (absolute) that git ignores, asked once with
+ * `git check-ignore --stdin`. Outside a git repository nothing is ignored.
+ */
+function ignoredByGit(root: string, paths: string[]): Set<string> {
+	// git refuses a path outside the repository, and stops there.
+	const inside = paths
+		.map((p) => relative(root, p))
+		.filter((p) => p !== '' && !p.startsWith('..') && !isAbsolute(p));
+	if (inside.length === 0) return new Set();
+	let stdout = '';
+	try {
+		stdout = execFileSync('git', ['check-ignore', '--stdin', '-z'], {
+			cwd: root,
+			input: inside.join('\0'),
+			encoding: 'utf8',
+			stdio: ['pipe', 'pipe', 'pipe'],
+			maxBuffer: 64 * 1024 * 1024,
+		});
+	} catch (err) {
+		// Exit 1 is "none of them is ignored"; anything else (not a git
+		// repository) leaves every missing target reported.
+		const e = err as {status?: number; stdout?: string};
+		stdout = e.status === 1 ? '' : (e.stdout?.toString() ?? '');
+	}
+	return new Set(
+		stdout
+			.split('\0')
+			.filter(Boolean)
+			.map((p) => resolve(root, p)),
+	);
+}
+
 export interface DanglingImport {
 	file: string;
 	specifier: string;
@@ -162,7 +198,7 @@ export function findDanglingImports(options: {
 	const pkgDir = join(root, tree.imports.package);
 	const skip = new Set([...SKIP_DIRS, ...tree.imports.skipDirs]);
 	const imports = subpathImports(pkgDir);
-	const dangling: DanglingImport[] = [];
+	const missing: (DanglingImport & {target: string})[] = [];
 	let files = 0;
 	for (const rootDir of tree.imports.roots) {
 		for (const file of walk(join(pkgDir, rootDir), skip, []).sort()) {
@@ -173,11 +209,18 @@ export function findDanglingImports(options: {
 				for (const {fileName: specifier} of found.importedFiles) {
 					const target = targetOf(specifier, file, pkgDir, imports);
 					if (target === undefined || exists(target)) continue;
-					dangling.push({file: relative(root, file), specifier});
+					missing.push({file: relative(root, file), specifier, target});
 				}
 			}
 		}
 	}
+	const spellings = (target: string) => CANDIDATES.map((c) => target + c);
+	const ignored = ignoredByGit(root, [
+		...new Set(missing.flatMap(({target}) => spellings(target))),
+	]);
+	const dangling = missing
+		.filter(({target}) => !spellings(target).some((p) => ignored.has(p)))
+		.map(({file, specifier}) => ({file, specifier}));
 	return {dangling, files};
 }
 
