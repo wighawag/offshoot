@@ -7,7 +7,7 @@
  * replaced), which no conflict and no `git status` shows.
  */
 
-import {symlinkSync} from 'node:fs';
+import {rmSync, symlinkSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {afterEach, describe, expect, it} from 'vitest';
@@ -119,6 +119,53 @@ describe('offshoot tree check imports', () => {
 		expect(output).toContain('1 import ');
 		expect(output).not.toContain('press.md');
 		expect(output).not.toContain('logo.png');
+	});
+
+	it('reads a missing file git ignores as generated output, not a dangling import', async () => {
+		// A file a build step writes (rocketh-playground's editor declarations):
+		// absent whenever the tests run before a build, and never committed.
+		const dir = node({
+			'web/.gitignore': 'src/lib/out/\n*.gen.ts\n',
+			'web/src/lib/index.ts': 'export const lib = 1;\n',
+			'web/src/worker.ts':
+				"import url from './lib/out/declarations.json?url';\n" +
+				"import {g} from './made.gen';\n" +
+				"import gone from './lib/kept/gone.json?url';\n" +
+				'export const all = [url, g, gone];\n',
+		});
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('./lib/kept/gone.json?url');
+		expect(output).toContain('1 import ');
+		expect(output).not.toContain('declarations.json');
+		expect(output).not.toContain('made.gen');
+	});
+
+	it('asks git about a named file as written, and reports a force-added file deleted from disk', async () => {
+		const dir = node({
+			'web/.gitignore': '*.js\nsrc/lib/out/\n',
+			'web/src/lib/index.ts': 'export const lib = 1;\n',
+			'web/src/page.ts':
+				"import {a} from './gone.ts';\n" +
+				"import {c} from './gone-too.js';\n" +
+				"import {b} from './lib/out/kept.ts';\n" +
+				'export const all = [a, b, c];\n',
+		});
+		write(dir, {'web/src/lib/out/kept.ts': 'export const b = 1;\n'});
+		git(dir, ['add', '-f', 'web/src/lib/out/kept.ts']);
+		git(dir, ['commit', '-q', '-m', 'kept']);
+		rmSync(join(dir, 'web/src/lib/out/kept.ts'));
+
+		const {status, output} = await check(dir, 'imports');
+
+		expect(status, output).toBe(1);
+		expect(output).toContain('./gone.ts');
+		expect(output).toContain('./lib/out/kept.ts');
+		// `./gone-too.js` may mean a `gone-too.ts` git does not ignore.
+		expect(output).toContain('./gone-too.js');
+		expect(output).toContain('3 imports ');
 	});
 
 	it('reports an undeclared `#` import', async () => {
