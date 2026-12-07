@@ -149,8 +149,9 @@ describe('offshoot tree check imports', () => {
 			'web/src/lib/index.ts': 'export const lib = 1;\n',
 			'web/src/page.ts':
 				"import {a} from './gone.ts';\n" +
+				"import {c} from './gone-too.js';\n" +
 				"import {b} from './lib/out/kept.ts';\n" +
-				'export const all = [a, b];\n',
+				'export const all = [a, b, c];\n',
 		});
 		write(dir, {'web/src/lib/out/kept.ts': 'export const b = 1;\n'});
 		git(dir, ['add', '-f', 'web/src/lib/out/kept.ts']);
@@ -162,7 +163,9 @@ describe('offshoot tree check imports', () => {
 		expect(status, output).toBe(1);
 		expect(output).toContain('./gone.ts');
 		expect(output).toContain('./lib/out/kept.ts');
-		expect(output).toContain('2 imports ');
+		// `./gone-too.js` may mean a `gone-too.ts` git does not ignore.
+		expect(output).toContain('./gone-too.js');
+		expect(output).toContain('3 imports ');
 	});
 
 	it('reports an undeclared `#` import', async () => {

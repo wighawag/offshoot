@@ -232,20 +232,28 @@ export function findDanglingImports(options: {
 			}
 		}
 	}
-	// A target naming a file kind is asked as written; one without (`./foo`,
-	// `./made.gen`) in every spelling it may have on disk. An undeclared `#`
-	// specifier is never build output.
-	const spellings = (target: string) =>
+	// A target naming a file kind is asked as written, and `./foo.js` also as
+	// the `foo.ts` it may mean (both must be ignored); one without (`./foo`,
+	// `./made.gen`) in every spelling it may have on disk (one is enough). An
+	// undeclared `#` specifier is never build output.
+	const asked = (target: string): {all: boolean; paths: string[]} =>
 		target.includes(UNDECLARED)
-			? []
-			: NAMED.has(extname(target))
-				? [target]
-				: CANDIDATES.map((c) => target + c);
+			? {all: false, paths: []}
+			: extname(target) === '.js'
+				? {all: true, paths: [target, `${target.slice(0, -3)}.ts`]}
+				: NAMED.has(extname(target))
+					? {all: true, paths: [target]}
+					: {all: false, paths: CANDIDATES.map((c) => target + c)};
 	const ignored = ignoredByGit(root, [
-		...new Set(missing.flatMap(({target}) => spellings(target))),
+		...new Set(missing.flatMap(({target}) => asked(target).paths)),
 	]);
+	const generated = (target: string): boolean => {
+		const {all, paths} = asked(target);
+		const hit = (p: string) => ignored.has(p);
+		return paths.length > 0 && (all ? paths.every(hit) : paths.some(hit));
+	};
 	const dangling = missing
-		.filter(({target}) => !spellings(target).some((p) => ignored.has(p)))
+		.filter(({target}) => !generated(target))
 		.map(({file, specifier}) => ({file, specifier}));
 	return {dangling, files};
 }
